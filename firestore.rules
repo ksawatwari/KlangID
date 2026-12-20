@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function me(uid) { return signedIn() && request.auth.uid == uid; }
+    function admin() { return signedIn() && request.auth.token.admin == true; }
+    function party(o) { return signedIn() && request.auth.uid in [o.buyerId, o.sellerId]; }
+    function validListing(d) {
+      return d.keys().hasOnly(['sellerId','status','activeOrderId','gameTitle','gameId','title','description','highlights','priceSatang','images','coverIndex','handoverNotes','createdAt','updatedAt'])
+        && d.priceSatang is int && d.priceSatang >= 7000
+        && d.images is list && d.images.size() >= 1 && d.images.size() <= 20
+        && d.gameTitle is string && d.gameTitle.size() >= 1 && d.gameTitle.size() <= 80
+        && d.title is string && d.title.size() >= 6 && d.title.size() <= 120
+        && d.description is string && d.description.size() <= 4000
+        && d.handoverNotes is string && d.handoverNotes.size() <= 2000
+        && d.updatedAt == request.time;
+    }
+
+    match /users/{uid} { allow read: if me(uid) || admin(); allow write: if false; }
+    match /publicProfiles/{uid} { allow read: if true; allow write: if false; }
+    match /games/{id} { allow read: if true; allow write: if false; }
+
+    match /listings/{id} {
+      allow read: if resource.data.status in ['ACTIVE','RESERVED','SOLD'] || me(resource.data.sellerId) || admin();
+      allow create: if signedIn() && request.resource.data.sellerId == request.auth.uid
+        && request.resource.data.status == 'ACTIVE' && request.resource.data.activeOrderId == null
+        && validListing(request.resource.data) && request.resource.data.createdAt == request.time;
+      // แก้ได้เฉพาะตอน ACTIVE (ไม่มีออเดอร์) และห้ามเปลี่ยนเจ้าของ/สถานะ/ออเดอร์
+      allow update: if me(resource.data.sellerId) && resource.data.status == 'ACTIVE'
+        && request.resource.data.status == 'ACTIVE' && request.resource.data.sellerId == resource.data.sellerId
+        && request.resource.data.activeOrderId == null && request.resource.data.createdAt == resource.data.createdAt
+        && validListing(request.resource.data);
+      allow delete: if false; // ลบ/ซ่อนผ่าน Cloud Function (soft delete)
+    }
+
+    match /orders/{orderId} {
+      function order() { return get(/databases/$(db)/documents/orders/$(orderId)).data; }
+      allow read: if party(resource.data) || admin();
+      allow write: if false;
+      match /messages/{msgId} {
+        allow read: if party(order()) || admin();
+        allow create: if party(order()) && order().status in ['NEGOTIATING','LOCKED','PENDING_PAYMENT','HELD_IN_ESCROW','DELIVERED_VERIFYING','DISPUTED']
+          && request.resource.data.keys().hasOnly(['senderId','text','attachments','createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+          && request.resource.data.attachments is list && request.resource.data.attachments.size() <= 4
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+      match /secrets/{id} { allow read, write: if false; }
+      match /events/{id} { allow read: if party(order()) || admin(); allow write: if false; }
+    }
+
+    match /conversations/{cid} {
+      allow read: if signedIn() && request.auth.uid in [resource.data.buyerId, resource.data.sellerId];
+      allow write: if false;
+      match /messages/{mid} {
+        function conv() { return get(/databases/$(db)/documents/conversations/$(cid)).data; }
+        allow read: if signedIn() && request.auth.uid in [conv().buyerId, conv().sellerId];
+        allow create: if signedIn() && request.auth.uid in [conv().buyerId, conv().sellerId]
+          && request.resource.data.keys().hasOnly(['senderId','text','createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    match /reports/{id} {
+      allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['targetType','targetId','reporterId','reason','createdAt','status'])
+        && request.resource.data.status == 'OPEN' && request.resource.data.createdAt == request.time;
+      allow read: if admin();
+      allow update, delete: if false;
+    }
+
+    match /disputes/{id} { allow read: if party(resource.data) || me(resource.data.openedBy) || admin(); allow write: if false; }
+    match /wallets/{uid} { allow read: if me(uid) || admin(); allow write: if false; }
+    match /ledgerEntries/{id} { allow read: if admin(); allow write: if false; }
+    match /paymentIntents/{id} { allow read: if me(resource.data.buyerId) || admin(); allow write: if false; }
+    match /withdrawalRequests/{id} { allow read: if me(resource.data.sellerId) || admin(); allow write: if false; }
+    match /notifications/{id} { allow read: if me(resource.data.userId); allow update: if me(resource.data.userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']); allow create, delete: if false; }
+    match /webhookEvents/{id} { allow read, write: if false; }
+    match /auditLogs/{id} { allow read: if admin(); allow write: if false; }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "klangid",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test:money": "tsx scripts/test-money.ts",
+    "sync:money": "node scripts/sync-money.mjs"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.553.0",
+    "motion": "^12.23.24",
+    "next": "^15.4.9",
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1",
+    "tailwind-merge": "^3.3.1",
+    "firebase": "^11.10.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.1.11",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "tailwindcss": "4.1.11",
+    "typescript": "5.9.3",
+    "tsx": "^4.20.0"
+  },
+  "description": "ตลาดซื้อขายบัญชีเกมระบบพักเงินกลาง",
+  "engines": {
+    "node": ">=20"
+  }
+}
