@@ -1,0 +1,26 @@
+name: Deploy Firebase
+# ส่ง Rules / Indexes ขึ้น Firebase อัตโนมัติเมื่อไฟล์เหล่านี้เปลี่ยนบน main (Vercel ดูแลตัวเว็บเอง)
+on:
+  push:
+    branches: [main]
+    paths: ['firestore.rules', 'firestore.indexes.json', 'storage.rules', 'functions/**', 'firebase.json']
+  workflow_dispatch: {}
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with: { credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+      - run: npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes,storage --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
+  functions:
+    # ต้องใช้แพ็กเกจ Blaze ของ Firebase ถ้ายังไม่พร้อมให้ปิด job นี้ด้วย if: false
+    runs-on: ubuntu-latest
+    needs: rules
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: google-github-actions/auth@v2
+        with: { credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+      - run: npx -y firebase-tools@latest deploy --only functions --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
